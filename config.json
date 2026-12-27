@@ -10,7 +10,8 @@
       "key": "bk",
       "views_name": "BK GrowUp Jobs",
       "workflow": "run-job-reel-bot.yml",
-      "inputs": {}
+      "inputs": {},
+      "token_check": true
     },
     {
       "name": "TechGlow India",
@@ -21,7 +22,8 @@
       "workflow": "tech-review-bot.yml",
       "inputs": {
         "auto": "true"
-      }
+      },
+      "token_check": true
     },
     {
       "name": "SG News18",
@@ -30,7 +32,8 @@
       "key": "sg",
       "views_name": "SG News",
       "workflow": null,
-      "inputs": {}
+      "inputs": {},
+      "token_check": true
     },
     {
       "name": "BG Career Xpress",
@@ -39,7 +42,48 @@
       "key": "quiz",
       "views_name": "BG Career Xpress",
       "workflow": "auto-quiz.yml",
-      "inputs": {}
+      "inputs": {},
+      "token_check": true
+    },
+    {
+      "name": "Podcast AI",
+      "repo": "bgsarkariresult/BG-Podcast-AI",
+      "about": "Podcast AI",
+      "key": "podcast",
+      "views_name": "Podcast AI",
+      "workflow": null,
+      "inputs": {},
+      "token_check": true
+    },
+    {
+      "name": "BG Reels",
+      "repo": "bgtechlab/BG-Reels-Bot",
+      "about": "BG Reels",
+      "key": "reels",
+      "views_name": "BG Reels",
+      "workflow": null,
+      "inputs": {},
+      "token_check": true
+    },
+    {
+      "name": "Trending Finder",
+      "repo": "bgtechlab/Trending-Topic-Finder",
+      "about": "Trending Finder",
+      "key": "trending",
+      "views_name": "",
+      "workflow": null,
+      "inputs": {},
+      "token_check": false
+    },
+    {
+      "name": "Dashboard",
+      "repo": "bgsarkariresult/BG-Automation",
+      "about": "Dashboard",
+      "key": "dashboard",
+      "views_name": "",
+      "workflow": null,
+      "inputs": {},
+      "token_check": false
     }
   ],
   "views_url": "https://raw.githubusercontent.com/bgsarkariresult/BG-Automation/main/data/dashboard.json",

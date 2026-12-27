@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -14,7 +15,7 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 BAD = {"failure", "timed_out", "startup_failure"}
 SAFE = re.compile(r"set ?up|setup|checkout|install|cache|deps|download", re.I)
 # Buffer की गड़बड़ वाली लाइनें (कई बॉट error के बाद भी रन को सफल दिखाते हैं)
-BUFFER_ERROR = re.compile(r"(📨 (❌|⚠️)|❌ (facebook|instagram|tiktok) \(|Buffer [45]\d\d:|"
+BUFFER_ERROR = re.compile(r"(📨 (❌|⚠️)(?=.*(Buffer|Reel ))|❌ (facebook|instagram|tiktok) \(|Buffer [45]\d\d:|"
                           r"Buffer (fail|post error|channels error|step fail)\b).*", re.I)
 UNSAFE = re.compile(r"upload|publish|post|record|schedule|buffer", re.I)
 TOKEN_DEAD = re.compile(r"invalid_grant|Token has been expired or revoked", re.I)
@@ -74,7 +75,7 @@ def check_repo(repo, since):
         if len(same) < 3:
             same.append(run)
     return {"ok": ok, "failed": failed, "broken": broken, "recent": recent,
-            "minutes": round(sum(map(seconds, runs)) / 60)}
+            "minutes": round(sum(seconds(r) for r in runs if r.get("name") != "AI Agent") / 60)}
 
 
 def failed_step(jobs_url):
@@ -183,7 +184,7 @@ def scan_logs(cfg, results):
     dead, quota, unread, checked = [], {}, 0, 0
     for c, res in zip(cfg["channels"], results):
         for name, runs in (res or {}).get("recent", {}).items():
-            if name == "AI Agent":
+            if name in ("AI Agent", "YouTube Token Check"):
                 continue
             token_seen = False
             for run in runs:
@@ -207,20 +208,31 @@ def scan_logs(cfg, results):
     return dead, quota, checked, unread
 
 
-def own_token():
-    """जिस चैनल का token इस रेपो में है, उसे सीधे Google से जाँचो."""
-    try:
-        t = json.loads(os.environ["YOUTUBE_TOKEN"])
-        r = requests.post("https://oauth2.googleapis.com/token", timeout=30, data={
-            "client_id": t["client_id"], "client_secret": t["client_secret"],
-            "refresh_token": t["refresh_token"], "grant_type": "refresh_token"})
-        if r.ok:
-            return "✅ BK GrowUp का token ठीक है"
-        if r.json().get("error") == "invalid_grant":
-            return "🔑 BK GrowUp का token खत्म या रद्द है"
-    except (KeyError, ValueError, TypeError, requests.RequestException):
-        pass
-    return "⚠️ BK GrowUp का token सीधे नहीं जाँचा जा सका"
+def token_text(cfg, now):
+    """हर रेपो के 'YouTube Token Check' workflow का आख़िरी नतीजा."""
+    out = []
+    for c in cfg["channels"]:
+        if not c.get("token_check"):
+            continue
+        try:
+            runs = gh(f"https://api.github.com/repos/{c['repo']}/actions/workflows/yt-check.yml/runs",
+                      status="completed", per_page=1)["workflow_runs"]
+            run = runs[0]
+            age = now - dt.datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+            if age > dt.timedelta(hours=40):
+                out.append(f"⚠️ {c['name']}: जाँच पुरानी है")
+                continue
+            if run["conclusion"] == "success":
+                out.append(f"✅ {c['name']}")
+                continue
+            job = gh(run["jobs_url"])["jobs"][0]
+            log = "\n".join(clean_lines(job_log(c["repo"], job["id"])))
+            mark = "🔑" if "RESULT dead: invalid_grant" in log else "⚠️"
+            found = re.search(r"RESULT (dead|missing).*", log)
+            out.append(f"{mark} {c['name']}: {found.group(0)[7:] if found else 'जाँच फ़ेल हुई'}\n   {run['html_url']}")
+        except (requests.RequestException, KeyError, IndexError, ValueError):
+            out.append(f"⚠️ {c['name']}: अभी जाँच नहीं हुई")
+    return "\n".join(out)
 
 
 def views(cfg):
@@ -248,6 +260,8 @@ def lessons(channel, data, today):
 def views_text(channels, data, today):
     out = []
     for c in channels:
+        if not c["views_name"]:
+            continue
         pair = lessons(c, data, today)
         if pair:
             best, worst = pair
@@ -435,7 +449,7 @@ def report(cfg, state, now, today):
         text += "\n\n🔍 फ़ेल होने का कारण\n" + "\n".join(reasons)
     text += f"\n\n📤 Buffer पोस्ट\n{buffer_text(cfg, since)}"
     dead, quota, checked, unread = scan_logs(cfg, results)
-    text += f"\n\n🔑 YouTube token\n{own_token()}\n"
+    text += f"\n\n🔑 YouTube token\n{token_text(cfg, now)}\n"
     text += ("log में token की error: " + ", ".join(dead) if dead
              else f"{checked} रन के log में token की error नहीं दिखी")
     if unread:
@@ -446,12 +460,26 @@ def report(cfg, state, now, today):
     return text + f"\n\n📊 Views\n{views_text(cfg['channels'], data, today)}"
 
 
+def wait_until_five():
+    """timer वाला रन GitHub की देरी से बचने को जल्दी शुरू होता है और 5:00 IST तक रुकता है."""
+    now = dt.datetime.now(IST)
+    left = (now.replace(hour=5, minute=0, second=0, microsecond=0) - now).total_seconds()
+    if 0 < left < 3 * 3600:
+        time.sleep(left)
+
+
 def main():
     cfg = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
+    command = os.environ.get("AGENT_COMMAND") or "report"
+    scheduled = os.environ.get("AGENT_SCHEDULED") == "true"
+    if scheduled:
+        if load_state(f"{dt.datetime.now(IST):%Y-%m-%d}").get("sent"):
+            print("आज की रिपोर्ट जा चुकी है")
+            return
+        wait_until_five()
     now = dt.datetime.now(dt.timezone.utc)
     today = f"{now.astimezone(IST):%Y-%m-%d}"
     state = load_state(today)
-    command = os.environ.get("AGENT_COMMAND") or "report"
     try:
         if command == "run":
             text = run_channel(cfg, (os.environ.get("AGENT_CHANNEL") or "").lower(), state)
@@ -460,6 +488,9 @@ def main():
     finally:
         save_state(state)
     send(text)
+    if scheduled:
+        state["sent"] = True
+        save_state(state)
 
 
 def split(text, size=4000):

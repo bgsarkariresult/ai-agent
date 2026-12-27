@@ -1,6 +1,6 @@
 # BG AI Agent
 
-रोज़ सुबह 8 बजे चैनलों की रिपोर्ट Telegram पर भेजता है।
+रोज़ सुबह 5 बजे चैनलों की रिपोर्ट Telegram पर भेजता है।
 
 - वर्कफ़्लो की जाँच; सेटअप वाली गड़बड़ पर एक बार दोबारा चलाना
 - फ़ेल होने का कारण (अनजानी error पर ही AI, दिन में 3 तक), YouTube token, Gemini का हिसाब, Actions मिनट, views
@@ -17,3 +17,6 @@
 
 ## views जोड़ना
 `BG-Automation/config.json` में बाकी चैनलों की channel ID डालें। ID कोई key नहीं है।
+
+## YouTube token जाँच
+हर बॉट रेपो का `.github/workflows/yt-check.yml` यहाँ की `yt_check.py` को वहीं की secrets से चलाता है।

@@ -42,12 +42,13 @@ class T(unittest.TestCase):
              mock.patch.object(agent, "check_repo", return_value=res), \
              mock.patch.object(agent, "views", return_value={}), \
              mock.patch.object(agent, "buffer_text", return_value=""), \
+             mock.patch.object(agent, "token_text", return_value=""), \
              mock.patch.object(agent, "send") as send, \
              mock.patch.object(agent, "ask_ai") as ai:
             agent.main(); agent.main()
         self.assertEqual((ai.call_count, send.call_count), (0, 2))
         self.assertNotIn("आज का प्लान", send.call_args[0][0])
-        self.assertIn("कुल लगभग 20 मिनट", send.call_args[0][0])
+        self.assertIn("कुल लगभग 40 मिनट", send.call_args[0][0])
 
     def test_why_known_then_ai_cap(self):
         state = {"why": {}, "ai_calls": 0}
@@ -69,6 +70,29 @@ class T(unittest.TestCase):
              mock.patch.object(agent, "job_log", return_value=log):
             got = agent.scan_logs({"channels": [{"name": "A", "repo": "o/r"}]}, res)
         self.assertEqual(got, (["A"], {"A": 1}, 1, 0))
+
+    def test_buffer_ignores_gemini_warning(self):
+        self.assertIsNone(agent.BUFFER_ERROR.search("📨 ⚠️ Gemini Key #1 (x) fail, agla try ho raha hai..."))
+        self.assertTrue(agent.BUFFER_ERROR.search("📨 ❌ Reel GitHub Release me upload nahi hui"))
+
+    def test_scheduled_sends_once(self):
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch.object(agent, "STATE", Path(d) / "s.json"), \
+             mock.patch.object(agent, "wait_until_five"), \
+             mock.patch.object(agent, "report", return_value="r"), \
+             mock.patch.object(agent, "send") as send, \
+             mock.patch.dict(os.environ, {"AGENT_SCHEDULED": "true"}):
+            agent.main(); agent.main()
+        self.assertEqual(send.call_count, 1)
+
+    def test_yt_check_formats(self):
+        import yt_check
+        tok = json.dumps({"client_id": "i", "client_secret": "s", "refresh_token": "r"})
+        for env in ({"YT_TOKEN_JSON": tok}, {"YOUTUBE_TOKEN": tok},
+                    {"YT_TOKEN": "r", "YT_CLIENT": '{"installed":{"client_id":"i","client_secret":"s"}}'},
+                    {"YT_CLIENT_ID": "i", "YT_CLIENT_SECRET": "s", "YT_REFRESH_TOKEN": "r"}):
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(yt_check.credentials(), {"client_id": "i", "client_secret": "s", "refresh_token": "r"}, env)
 
     def test_month_reset(self):
         with tempfile.TemporaryDirectory() as d:
