@@ -1,0 +1,49 @@
+{
+  "gemini_model": "gemini-3.5-flash-lite",
+  "groq_model": "openai/gpt-oss-120b",
+  "hours": 24,
+  "channels": [
+    {
+      "name": "BK GrowUp",
+      "repo": "bgsarkariresult/Bk-growup-",
+      "about": "सरकारी नौकरी के वीडियो",
+      "key": "bk",
+      "views_name": "BK GrowUp Jobs",
+      "workflow": "run-job-reel-bot.yml",
+      "inputs": {}
+    },
+    {
+      "name": "TechGlow India",
+      "repo": "bgsarkariresult/TechGlow-India",
+      "about": "प्रोडक्ट रिव्यू",
+      "key": "techglow",
+      "views_name": "Tech Review",
+      "workflow": "tech-review-bot.yml",
+      "inputs": {
+        "auto": "true"
+      }
+    },
+    {
+      "name": "SG News18",
+      "repo": "bgsarkariresult/SG-News18",
+      "about": "हिंदी समाचार",
+      "key": "sg",
+      "views_name": "SG News",
+      "workflow": null,
+      "inputs": {}
+    },
+    {
+      "name": "BG Career Xpress",
+      "repo": "bgsarkariresult/BGCareerXpress",
+      "about": "परीक्षा क्विज़",
+      "key": "quiz",
+      "views_name": "BG Career Xpress",
+      "workflow": "auto-quiz.yml",
+      "inputs": {}
+    }
+  ],
+  "views_url": "https://raw.githubusercontent.com/bgsarkariresult/BG-Automation/main/data/dashboard.json",
+  "max_ai_calls_per_day": 4,
+  "max_runs_per_channel_per_day": 2,
+  "max_retries_per_day": 3
+}
