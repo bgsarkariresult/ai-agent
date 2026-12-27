@@ -3,7 +3,7 @@
 रोज़ सुबह 8 बजे चैनलों की रिपोर्ट Telegram पर भेजता है।
 
 - वर्कफ़्लो की जाँच; सेटअप वाली गड़बड़ पर एक बार दोबारा चलाना
-- dashboard के views से सीखकर टॉपिक प्लान (AI की 1 सफल call)
+- फ़ेल होने का कारण (अनजानी error पर ही AI, दिन में 3 तक), YouTube token, Gemini का हिसाब, Actions मिनट, views
 - Buffer पोस्ट की गड़बड़ पकड़ना (हर बॉट के पिछले 24 घंटे के 5 रन तक)
 - Telegram कमांड: `/report`, `/run bk`, `/run techglow`, `/run quiz`
 

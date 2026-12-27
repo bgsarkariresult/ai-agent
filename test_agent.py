@@ -27,24 +27,55 @@ class T(unittest.TestCase):
         self.assertEqual((r["ok"], r["failed"]), (1, 2))
         self.assertEqual([(b["workflow"], b["step"]) for b in r["broken"]], [("b", "upload")])
 
-    def test_groq_backup(self):
-        good = Resp({"choices": [{"message": {"content": "plan"}}]})
+    def test_groq_backup_and_counts(self):
+        good = Resp({"choices": [{"message": {"content": "ok"}}]})
+        state = {"date": "2026-12-27", "gemini": {}}
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY_1": "a", "GROQ_API_KEY": "b"}, clear=True), \
              mock.patch.object(agent.requests, "post", side_effect=[Resp(ok=False), good]):
-            self.assertEqual(agent.ask_ai("p", {"gemini_model": "g", "groq_model": "q"}), "plan")
+            self.assertEqual(agent.ask_ai("p", {"gemini_model": "g", "groq_model": "q"}, state), "ok")
+        self.assertEqual(state["gemini"]["2026-12-27"], {"calls": 1, "tokens": 0, "failed": 1})
 
-    def test_one_ai_call_per_day(self):
+    def test_full_report_without_failures_uses_no_ai(self):
+        res = {"ok": 1, "failed": 0, "broken": [], "recent": {}, "minutes": 5}
         with tempfile.TemporaryDirectory() as d, \
              mock.patch.object(agent, "STATE", Path(d) / "s.json"), \
-             mock.patch.object(agent, "check_repo", return_value={"ok": 1, "failed": 0, "broken": []}), \
-             mock.patch.object(agent, "trends", return_value=[]), \
+             mock.patch.object(agent, "check_repo", return_value=res), \
              mock.patch.object(agent, "views", return_value={}), \
              mock.patch.object(agent, "buffer_text", return_value=""), \
              mock.patch.object(agent, "send") as send, \
-             mock.patch.object(agent, "ask_ai", return_value="टॉपिक") as ai:
+             mock.patch.object(agent, "ask_ai") as ai:
             agent.main(); agent.main()
-        self.assertEqual((ai.call_count, send.call_count), (1, 2))
+        self.assertEqual((ai.call_count, send.call_count), (0, 2))
+        self.assertNotIn("आज का प्लान", send.call_args[0][0])
+        self.assertIn("कुल लगभग 20 मिनट", send.call_args[0][0])
 
+    def test_why_known_then_ai_cap(self):
+        state = {"why": {}, "ai_calls": 0}
+        jobs = {"jobs": [{"id": 1, "conclusion": "failure"}]}
+        with mock.patch.object(agent, "gh", return_value=jobs), \
+             mock.patch.object(agent, "ask_ai", return_value="कारण") as ai:
+            with mock.patch.object(agent, "job_log", return_value="x invalid_grant"):
+                self.assertIn("token", agent.why_failed("o/r", {"id": 1, "jobs_url": "j"}, self.cfg(), state))
+            with mock.patch.object(agent, "job_log", return_value="weird boom token=abcdefgh123"):
+                for i in range(2, 8):
+                    agent.why_failed("o/r", {"id": i, "jobs_url": "j"}, self.cfg(), state)
+        self.assertEqual(ai.call_count, 3)
+        self.assertNotIn("abcdefgh123", ai.call_args[0][0])
+
+    def test_scan_logs(self):
+        res = [{"recent": {"w": [{"jobs_url": "j"}]}}]
+        log = "t invalid_grant\nt gemini error 429\n\x1b[36;1mecho RESOURCE_EXHAUSTED"
+        with mock.patch.object(agent, "gh", return_value={"jobs": [{"id": 1}]}), \
+             mock.patch.object(agent, "job_log", return_value=log):
+            got = agent.scan_logs({"channels": [{"name": "A", "repo": "o/r"}]}, res)
+        self.assertEqual(got, (["A"], {"A": 1}, 1, 0))
+
+    def test_month_reset(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.json"
+            p.write_text(json.dumps({"date": "2026-12-31", "minutes": {"2026-12-31": 9}, "gemini": {}}))
+            with mock.patch.object(agent, "STATE", p):
+                self.assertEqual(agent.load_state("2027-01-01")["minutes"], {})
 
     def cfg(self):
         return json.loads((agent.HERE / "config.json").read_text(encoding="utf-8"))
@@ -71,19 +102,6 @@ class T(unittest.TestCase):
             agent.run_channel(self.cfg(), "xyz", state)
         self.assertEqual(post.call_count, 2)
         self.assertEqual(post.call_args[0][1], {"ref": "main", "inputs": {"auto": "true"}})
-
-    def test_ai_cap_when_ai_fails(self):
-        with tempfile.TemporaryDirectory() as d, \
-             mock.patch.object(agent, "STATE", Path(d) / "s.json"), \
-             mock.patch.object(agent, "check_repo", return_value={"ok": 1, "failed": 0, "broken": []}), \
-             mock.patch.object(agent, "trends", return_value=[]), \
-             mock.patch.object(agent, "views", return_value={}), \
-             mock.patch.object(agent, "buffer_text", return_value=""), \
-             mock.patch.object(agent, "send"), \
-             mock.patch.object(agent, "ask_ai", return_value=None) as ai:
-            for _ in range(6):
-                agent.main()
-        self.assertEqual(ai.call_count, 4)
 
     def test_buffer_problem(self):
         def jobs(step, result):

@@ -43,7 +43,7 @@
     }
   ],
   "views_url": "https://raw.githubusercontent.com/bgsarkariresult/BG-Automation/main/data/dashboard.json",
-  "max_ai_calls_per_day": 4,
+  "max_ai_calls_per_day": 3,
   "max_runs_per_channel_per_day": 2,
   "max_retries_per_day": 3,
   "buffer_checks": [
