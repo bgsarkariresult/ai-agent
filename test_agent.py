@@ -39,6 +39,7 @@ class T(unittest.TestCase):
              mock.patch.object(agent, "check_repo", return_value={"ok": 1, "failed": 0, "broken": []}), \
              mock.patch.object(agent, "trends", return_value=[]), \
              mock.patch.object(agent, "views", return_value={}), \
+             mock.patch.object(agent, "buffer_text", return_value=""), \
              mock.patch.object(agent, "send") as send, \
              mock.patch.object(agent, "ask_ai", return_value="टॉपिक") as ai:
             agent.main(); agent.main()
@@ -77,11 +78,26 @@ class T(unittest.TestCase):
              mock.patch.object(agent, "check_repo", return_value={"ok": 1, "failed": 0, "broken": []}), \
              mock.patch.object(agent, "trends", return_value=[]), \
              mock.patch.object(agent, "views", return_value={}), \
+             mock.patch.object(agent, "buffer_text", return_value=""), \
              mock.patch.object(agent, "send"), \
              mock.patch.object(agent, "ask_ai", return_value=None) as ai:
             for _ in range(6):
                 agent.main()
         self.assertEqual(ai.call_count, 4)
+
+    def test_buffer_problem(self):
+        def jobs(step, result):
+            return {"jobs": [{"id": 1, "name": "run", "steps": [{"name": step, "conclusion": result}]}]}
+        cases = [("Upload reel to Buffer", "success", "t 📨 ✅ Reel Buffer me queue ho gayi", None),
+                 ("Upload reel to Buffer", "success", "t 📨 ❌ Buffer post fail (x):", "📨 ❌ Buffer post fail (x):"),
+                 ("Buffer से पोस्ट", "failure", "t ❌ facebook (Tech): Buffer 403: no", "❌ facebook (Tech): Buffer 403: no"),
+                 ("Buffer से पोस्ट", "failure", None, "Buffer वाला step फ़ेल हुआ"),
+                 ("Run", "success", "ERROR Buffer fail Tech: 403", "Buffer fail Tech: 403"),
+                 ("Run", "success", "BUFFER_ACCESS_TOKEN nahi hai, Buffer skip", None)]
+        for step, result, log, want in cases:
+            with mock.patch.object(agent, "gh", return_value=jobs(step, result)), \
+                 mock.patch.object(agent, "job_log", return_value=log):
+                self.assertEqual(agent.buffer_problem("o/r", {"jobs_url": "j"}), want)
 
     def test_split(self):
         parts = agent.split("क" * 50 + "\n" + "ख" * 50, 60)

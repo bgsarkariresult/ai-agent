@@ -13,6 +13,9 @@ STATE = Path(os.environ.get("AGENT_STATE", "agent_state.json"))
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 BAD = {"failure", "timed_out", "startup_failure"}
 SAFE = re.compile(r"set ?up|setup|checkout|install|cache|deps|download", re.I)
+# Buffer की गड़बड़ वाली लाइनें (कई बॉट error के बाद भी रन को सफल दिखाते हैं)
+BUFFER_ERROR = re.compile(r"(📨 (❌|⚠️)|❌ (facebook|instagram|tiktok) \(|Buffer [45]\d\d:|"
+                          r"Buffer (fail|post error|channels error|step fail)\b).*", re.I)
 UNSAFE = re.compile(r"upload|publish|post|record|schedule|buffer", re.I)
 
 
@@ -60,6 +63,58 @@ def failed_step(jobs_url):
     except requests.RequestException:
         pass
     return "पता नहीं चला"
+
+
+def job_log(repo, job_id):
+    url = f"https://api.github.com/repos/{repo}/actions/jobs/{job_id}/logs"
+    for name in ("GH_TOKEN", "GH_PAT"):
+        token = os.environ.get(name)
+        if not token:
+            continue
+        r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=60)
+        if r.ok:
+            return r.content.decode("utf-8", "replace")
+    return None
+
+
+def buffer_problem(repo, run):
+    """एक रन के Buffer वाले काम की गड़बड़; ठीक हो तो None, पढ़ न पाए तो error."""
+    for job in gh(run["jobs_url"])["jobs"]:
+        failed = any(s.get("conclusion") in BAD and "buffer" in s["name"].lower()
+                     for s in job.get("steps") or [])
+        if job.get("conclusion") == "skipped":
+            continue
+        log = job_log(repo, job["id"])
+        if log is None and not failed:
+            raise ValueError("log नहीं पढ़ा गया")
+        for line in (log or "").splitlines():
+            found = BUFFER_ERROR.search(line)
+            if found and "\x1b" not in line:
+                return found.group(0)[:200]
+        if failed:
+            return "Buffer वाला step फ़ेल हुआ"
+    return None
+
+
+def buffer_text(cfg, since):
+    out, checked, unread = [], 0, []
+    for c in cfg["buffer_checks"]:
+        try:
+            runs = gh(f"https://api.github.com/repos/{c['repo']}/actions/workflows/{c['workflow']}/runs",
+                      created=f">={since:%Y-%m-%dT%H:%M:%SZ}", status="completed", per_page=5)["workflow_runs"]
+            for run in runs:
+                problem = buffer_problem(c["repo"], run)
+                checked += 1
+                if problem:
+                    out.append(f"❌ {c['name']}: {problem}\n   {run['html_url']}")
+                    break  # हर बॉट की सबसे नई गड़बड़ काफ़ी है
+        except (requests.RequestException, KeyError, ValueError) as e:
+            print(f"Buffer जाँच {c['name']}: {type(e).__name__}")
+            unread.append(c["name"])
+    print(f"Buffer: {checked} रन जाँचे, {len(out)} गड़बड़, {len(unread)} नहीं पढ़े")
+    if unread:
+        out.append("⚠️ जाँच नहीं हो पाई: " + ", ".join(unread))
+    return "\n".join(out) or (f"✅ {checked} रन में कोई गड़बड़ नहीं मिली" if checked else "⏸️ कोई रन नहीं मिला")
 
 
 def trends():
@@ -270,6 +325,7 @@ def report(cfg, state, now, today):
     text = f"🤖 BG AI Agent — {today}\n\n⚙️ वर्कफ़्लो रन, 24 घंटे (यह वीडियो की गिनती नहीं)\n{health}"
     if notes:
         text += "\n" + "\n".join(notes)
+    text += f"\n\n📤 Buffer पोस्ट\n{buffer_text(cfg, since)}"
     text += f"\n\n📊 Views\n{views_text(cfg['channels'], data, today)}"
     return text + f"\n\n📝 आज का प्लान\n{plan or 'AI से जवाब नहीं मिला'}"
 

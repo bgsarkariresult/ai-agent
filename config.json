@@ -45,5 +45,32 @@
   "views_url": "https://raw.githubusercontent.com/bgsarkariresult/BG-Automation/main/data/dashboard.json",
   "max_ai_calls_per_day": 4,
   "max_runs_per_channel_per_day": 2,
-  "max_retries_per_day": 3
+  "max_retries_per_day": 3,
+  "buffer_checks": [
+    {
+      "name": "BK GrowUp Reel",
+      "repo": "bgsarkariresult/Bk-growup-",
+      "workflow": "run-job-reel-bot.yml"
+    },
+    {
+      "name": "BK GrowUp Job",
+      "repo": "bgsarkariresult/Bk-growup-",
+      "workflow": "run-job-bot.yml"
+    },
+    {
+      "name": "Career Xpress Short",
+      "repo": "bgsarkariresult/BGCareerXpress",
+      "workflow": "auto-short.yml"
+    },
+    {
+      "name": "Podcast AI",
+      "repo": "bgsarkariresult/BG-Podcast-AI",
+      "workflow": "joke.yml"
+    },
+    {
+      "name": "SG News18 Reel",
+      "repo": "bgsarkariresult/SG-News18",
+      "workflow": "reels-bot.yml"
+    }
+  ]
 }
