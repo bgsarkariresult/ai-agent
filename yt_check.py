@@ -43,6 +43,9 @@ def main():
     if not r.ok:
         sys.exit(f"RESULT dead: {r.json().get('error', r.status_code)}")
     print("RESULT ok")
+    # अनुमतियों के नाम गुप्त नहीं होते; title बदलने और comment के लिए ज़रूरी
+    scopes = sorted(x.rsplit("/", 1)[-1] for x in r.json().get("scope", "").split())
+    print("SCOPES " + " ".join(scopes))
     # channel ID public होती है; views जोड़ने के काम आती है
     c = requests.get("https://www.googleapis.com/youtube/v3/channels", timeout=30,
                      params={"part": "snippet", "mine": "true"},
