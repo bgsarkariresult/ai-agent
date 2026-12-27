@@ -18,7 +18,7 @@
       "repo": "bgsarkariresult/TechGlow-India",
       "about": "प्रोडक्ट रिव्यू",
       "key": "techglow",
-      "views_name": "Tech Review",
+      "views_name": "TechGlow India",
       "workflow": "tech-review-bot.yml",
       "inputs": {
         "auto": "true"
